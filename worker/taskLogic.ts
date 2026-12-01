@@ -23,6 +23,8 @@ export type TaskPatchBody = {
   parent_id?: number | null;
   position?: number;
   labels?: string[];
+  /** 1 = Claude moved it to done over MCP and the user hasn't checked it; 0 clears. */
+  unchecked?: number;
 };
 
 /**
@@ -40,7 +42,7 @@ export function defaultStatus(body: { project_id?: number | null; status?: strin
 
 const PATCHABLE = [
   "title", "notes", "status", "priority", "due_date", "due_time",
-  "project_id", "parent_id", "position",
+  "project_id", "parent_id", "position", "unchecked",
 ] as const;
 
 /** Presence-based partial update: only keys present in the body mutate (spec PATCH semantics). */
@@ -55,6 +57,8 @@ export function buildTaskPatch(body: TaskPatchBody): { sets: string[]; values: u
   }
   if ("status" in body) {
     sets.push(body.status === "done" ? "completed_at = datetime('now')" : "completed_at = NULL");
+    // A status move made by the user means they've seen the task; only the MCP path sets it.
+    if (!("unchecked" in body)) sets.push("unchecked = 0");
   }
   return { sets, values, labels: "labels" in body ? body.labels : undefined };
 }

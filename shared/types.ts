@@ -21,6 +21,17 @@ export interface ProjectSummary extends Project {
   done_count: number;
   next_due: string | null;
   last_activity: string;
+  unchecked_count: number;
+  last_session: LastSession | null;
+  /** Local folder from the first storage link that is a drive path, for "Open in Claude Code". */
+  folder: string | null;
+}
+
+export interface LastSession {
+  message: string;
+  stopped_at: string;
+  session_id: string | null;
+  cwd: string | null;
 }
 
 export interface ProjectLink {
@@ -50,6 +61,10 @@ export interface Task {
   completed_at: string | null;
   labels: string[];
   attachment_count?: number;
+  /** 1 = Claude moved it to done over MCP and the user hasn't checked it yet. */
+  unchecked: number;
+  /** Ids of tasks in the same project this one waits on. */
+  waits_on?: number[];
 }
 
 export interface Attachment {
@@ -64,6 +79,7 @@ export interface Attachment {
 export interface ProjectDetail {
   project: Project;
   links: ProjectLink[];
+  last_session: LastSession | null;
   tasks: Task[];
 }
 

@@ -35,6 +35,17 @@ describe("buildTaskPatch (spec: presence-based PATCH)", () => {
     expect(buildTaskPatch({ status: "done" }).sets).toContain("completed_at = datetime('now')");
     expect(buildTaskPatch({ status: "todo" }).sets).toContain("completed_at = NULL");
   });
+  it("any status move clears the unchecked marker unless the caller sets it", () => {
+    expect(buildTaskPatch({ status: "done" }).sets).toContain("unchecked = 0");
+    expect(buildTaskPatch({ status: "todo" }).sets).toContain("unchecked = 0");
+    const mcp = buildTaskPatch({ status: "done", unchecked: 1 });
+    expect(mcp.sets.filter((s) => s.startsWith("unchecked"))).toEqual(["unchecked = ?"]);
+    expect(mcp.values).toContain(1);
+  });
+  it("a bare unchecked patch clears the marker and touches nothing else", () => {
+    expect(buildTaskPatch({ unchecked: 0 })).toEqual({ sets: ["unchecked = ?"], values: [0], labels: undefined });
+    expect(buildTaskPatch({ title: "x" }).sets).not.toContain("unchecked = 0");
+  });
   it("promotion is a bare project_id patch", () => {
     const { sets, values } = buildTaskPatch({ project_id: 7 });
     expect(sets).toEqual(["project_id = ?"]);

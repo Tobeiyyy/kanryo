@@ -6,6 +6,8 @@ import type { ProjectLink, Task, TaskStatus } from "../../shared/types";
 import TaskRow from "../components/TaskRow";
 import TaskDetail from "../components/TaskDetail";
 import Attachments from "../components/Attachments";
+import { ClaudeCodeButton, LastSessionLine } from "../components/ClaudeSession";
+import { storageFolder } from "../../shared/sessionLogic";
 
 const STATUSES: TaskStatus[] = ["review", "todo", "done"];
 const STATUS_LABELS: Record<TaskStatus, string> = {
@@ -47,7 +49,13 @@ export default function Project() {
   const allProjects = useProjects();
 
   if (!q.data) return null;
-  const { project, links, tasks } = q.data;
+  const { project, links, tasks, last_session } = q.data;
+  const folder = (links as ProjectLink[]).filter((l) => l.kind === "storage")
+    .map((l) => storageFolder(l.url)).find((f) => f) ?? null;
+  // Open tasks this one waits on; the row shows them until they're done.
+  const blockersOf = (t: Task) => (t.waits_on ?? [])
+    .map((wid) => tasks.find((x) => x.id === wid))
+    .filter((x): x is Task => !!x && x.status !== "done");
   const topLevel = tasks.filter((t) => t.parent_id === null);
   const subsOf = (t: Task) => tasks.filter((s) => s.parent_id === t.id);
   const allLabels = [...new Set(topLevel.flatMap((t) => t.labels))].sort();
@@ -141,7 +149,7 @@ export default function Project() {
               e.preventDefault(); e.stopPropagation();
               dropOnRow(Number(e.dataTransfer.getData("text/plain")), t);
             }}>
-            <TaskRow task={t} subtasks={subsOf(t)} onOpen={(x) => setSelectedId(x.id)} draggable={isDesktop} />
+            <TaskRow task={t} subtasks={subsOf(t)} blockers={blockersOf(t)} onOpen={(x) => setSelectedId(x.id)} draggable={isDesktop} />
           </div>
         )}
       />
@@ -155,7 +163,9 @@ export default function Project() {
           {project.icon ? `${project.icon} ` : ""}{project.name}
           <span className="id-chip">#{project.id}</span>
           <button className="icon-btn" title="Edit project" onClick={() => setEditing(!editing)}>✎</button>
+          {!project.completed_at && <ClaudeCodeButton name={project.name} id={project.id} folder={folder} />}
         </h1>
+        <LastSessionLine session={last_session} />
         {project.description && <p className="proj-desc">{project.description}</p>}
         {(project.tags?.length ?? 0) > 0 && (
           <div className="tag-row" style={{ marginBottom: 8 }}>
@@ -261,7 +271,7 @@ export default function Project() {
             ))}
           </div>
           {visible(tab).map((t) => (
-            <TaskRow key={t.id} task={t} subtasks={subsOf(t)} onOpen={(x) => setSelectedId(x.id)} />
+            <TaskRow key={t.id} task={t} subtasks={subsOf(t)} blockers={blockersOf(t)} onOpen={(x) => setSelectedId(x.id)} />
           ))}
           {tab === "done" && completeButton}
         </>

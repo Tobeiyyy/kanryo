@@ -238,3 +238,21 @@ button.link-chip { cursor: pointer; font-size: 13px; }
   .nav-links { gap: 0; }
   .nav-links a { padding: 6px 8px; }
 }
+
+/* --- Claude sessions: open button, last-session line, unchecked + waiting chips --- */
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.cc-btn { font-size: 12px; padding: 3px 9px; white-space: nowrap; flex: none; }
+.proj-header h1 .cc-btn { margin-left: 10px; vertical-align: middle; }
+.cc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+@media (hover: none), (pointer: coarse) { .cc-btn { display: none; } }
+.session-line { color: var(--tx3); font-size: 12px; margin-top: 6px; line-height: 1.4; white-space: pre-line; }
+.session-line.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+.proj-header .session-line { font-size: 13px; margin: 0 0 8px; }
+.session-when { color: var(--tx2); }
+.unchecked-count { color: var(--p-amber); }
+.unchecked-chip {
+  font: inherit; font-size: 11px; cursor: pointer; border-radius: 4px; padding: 1px 6px;
+  color: var(--p-amber); background: transparent; border: 1px solid var(--p-amber);
+}
+.unchecked-chip:hover { background: var(--accent-soft); }
+.waiting-chip { color: var(--tx3); border: 1px dashed var(--border); border-radius: 4px; padding: 1px 6px; }

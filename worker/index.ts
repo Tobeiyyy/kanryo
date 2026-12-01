@@ -4,6 +4,7 @@ import { projectRoutes, linkRoutes } from "./projects";
 import { taskRoutes, inboxRoutes } from "./tasks";
 import { gcalRoutes } from "./gcalRoutes";
 import { mcpRoutes } from "./mcp";
+import { sessionRoutes } from "./sessions";
 import { attachmentRoutes } from "./attachments";
 
 export type Env = {
@@ -77,6 +78,7 @@ app.route("/api/projects", projectRoutes);
 app.route("/api/links", linkRoutes);
 app.route("/api/tasks", taskRoutes);
 app.route("/api/inbox", inboxRoutes);
+app.route("/api/sessions", sessionRoutes);
 app.route("/api/gcal", gcalRoutes);
 app.route("/mcp", mcpRoutes);
 // OAuth discovery probes must 404, or the SPA fallback's 200 makes claude.ai

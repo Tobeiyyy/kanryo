@@ -70,6 +70,9 @@ Hold the resolved project for the rest of the session.
 **Pull the board before the first answer** when the opening message already
 makes clear which project is in play: call `list_tasks` with `brief: true`
 BEFORE answering, so the first answer builds on existing tasks and decisions.
+Its reply carries `last_session` (Claude's last message from the most recent
+Claude Code session in the project's folder, and when it stopped): read it first.
+Each task carries `waits_on` (ids it waits on); plan those first.
 Orient from titles and each note's first line; fetch a full note with
 `get_task` only for the task the session is actually about.
 
@@ -78,8 +81,10 @@ Orient from titles and each note's first line; fetch a full note with
 **Act without asking, then report** - these only touch tasks that already
 exist:
 
-- `set_task_status` - any move between review, todo and done
-- `update_task` - title, notes, priority, due date/time
+- `set_task_status` - any move between review, todo and done. A move to done
+  marks the task `unchecked` until the user clears it in the app
+- `update_task` - title, notes, priority, due date/time, `waits_on`
+  (tasks in the same project this one waits on; `[]` clears)
 - `file_inbox_item` - moving an inbox item onto a project
 
 Asking permission to close a task the user just said they finished is exactly
@@ -87,7 +92,8 @@ the friction this skill exists to remove.
 
 **Ask first** - these create or destroy:
 
-- `add_tasks` - quote the exact titles you propose, one line, then wait
+- `add_tasks` - quote the exact titles you propose, one line, then wait.
+  Items take `waits_on` like `update_task`
 - `create_project` - except during inbox triage, which creates projects on its
   own
 - `add_inbox_item`, `add_links`, `import_reddit_saved`

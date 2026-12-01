@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { CSSProperties } from "react";
 import type { ProjectSummary } from "../../shared/types";
+import { ClaudeCodeButton, LastSessionLine } from "./ClaudeSession";
 
 export default function ProjectCard({ p, completed = false }: {
   p: ProjectSummary;
@@ -21,11 +22,16 @@ export default function ProjectCard({ p, completed = false }: {
         e.dataTransfer.effectAllowed = "move";
       }}
     >
-      <h3>{p.icon ? `${p.icon} ` : ""}{p.name}<span className="id-chip">#{p.id}</span></h3>
+      <div className="card-head">
+        <h3>{p.icon ? `${p.icon} ` : ""}{p.name}<span className="id-chip">#{p.id}</span></h3>
+        {!completed && <ClaudeCodeButton name={p.name} id={p.id} folder={p.folder} />}
+      </div>
       <div className="counts">
         {/* Same order as the board columns: review, then to do, then done. */}
         {p.review_count} to review · {p.todo_count} to do · {p.done_count} done
+        {p.unchecked_count > 0 && <> · <span className="unchecked-count">{p.unchecked_count} unchecked</span></>}
       </div>
+      {!completed && <LastSessionLine session={p.last_session} clamp />}
       {p.tags?.length > 0 && (
         <div className="tag-row">
           {p.tags.map((t) => <span key={t} className="tag-chip">{t}</span>)}

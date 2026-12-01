@@ -59,7 +59,21 @@ describe("handleRpc", () => {
     const tool = TOOL_DEFS.find((t) => t.name === "update_task")!;
     expect(tool.inputSchema.required).toEqual(["task_id"]);
     expect(Object.keys(tool.inputSchema.properties as any).sort()).toEqual(
-      ["due_date", "due_time", "notes", "priority", "task_id", "title"]);
+      ["due_date", "due_time", "notes", "priority", "task_id", "title", "waits_on"]);
+  });
+  it("set_task_status and update_task act without asking; others keep their ask-first wording", () => {
+    const d = (n: string) => TOOL_DEFS.find((t) => t.name === n)!.description;
+    for (const n of ["set_task_status", "update_task"]) {
+      expect(d(n)).toMatch(/without asking/);
+      expect(d(n)).not.toMatch(/OFFER this|Offer before calling/);
+    }
+    expect(d("add_tasks")).toMatch(/ask the user before calling/);
+    expect(d("delete_tasks")).toMatch(/always confirm/);
+  });
+  it("waits_on is an integer array on add_tasks items and update_task", () => {
+    const items = (TOOL_DEFS.find((t) => t.name === "add_tasks")!.inputSchema.properties as any).tasks.items;
+    expect(items.properties.waits_on).toMatchObject({ type: "array", items: { type: "integer" } });
+    expect((TOOL_DEFS.find((t) => t.name === "update_task")!.inputSchema.properties as any).waits_on.type).toBe("array");
   });
   it("set_project_completed toggles both ways and needs both args", () => {
     const tool = TOOL_DEFS.find((t) => t.name === "set_project_completed")!;

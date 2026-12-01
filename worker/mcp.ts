@@ -8,6 +8,8 @@ import { ACCENTS, KINDS, attachLabels, attachTags, setProjectTags } from "./proj
 import { listAttachments, listProjectFiles } from "./attachments";
 import { extractJpegPages, hasRealText, pickScanPages } from "./pdfImages";
 import { savedWithCache, toBriefSaved } from "./reddit";
+import { attachWaits, setWaits } from "./waits";
+import { lastSessions } from "./sessions";
 
 export type RpcMessage = { jsonrpc?: string; id?: number | string | null; method?: string; params?: any };
 
@@ -29,6 +31,7 @@ const TASK_ITEM_SCHEMA = {
     due_date: { type: "string", description: "YYYY-MM-DD — the day the user wants this on their calendar" },
     due_time: { type: "string", description: "HH:MM, only with due_date" },
     parent_id: { type: "integer", description: "Makes this a subtask of an existing top-level task (id from list_tasks). One level only - a subtask cannot have subtasks of its own." },
+    waits_on: { type: "array", items: { type: "integer" }, description: "ids of existing tasks in the same project this task waits on; it shows as waiting until they are done. Order work so these come first." },
     notes: { type: "string" },
   },
   required: ["title"],
@@ -47,7 +50,7 @@ const LINK_ITEM_SCHEMA = {
 export const TOOL_DEFS = [
   {
     name: "list_projects",
-    description: "List the user's active (not yet completed) Kanryo projects — id, name, description, tags, per-status task counts. ALWAYS call this before creating anything — adding to an existing project beats creating a duplicate. Each project carries free-form tags (finance, business, income, hobby, ...): projects that share a tag are related, so when working on one, its tag-siblings are the places to look for overlapping work, reusable pieces or conflicting plans — mention the connection when it is useful, and prefer an existing tag over inventing a synonym. Pass include_completed: true to also see finished projects. Use list_tasks to see the actual tasks in a project.",
+    description: "List the user's active (not yet completed) Kanryo projects — id, name, description, tags, per-status task counts. ALWAYS call this before creating anything — adding to an existing project beats creating a duplicate. Each project carries free-form tags (finance, business, income, hobby, ...): projects that share a tag are related, so when working on one, its tag-siblings are the places to look for overlapping work, reusable pieces or conflicting plans — mention the connection when it is useful, and prefer an existing tag over inventing a synonym. Each project carries last_session: Claude's last message from the most recent Claude Code session in that project's folder (cut to 500 chars) and when it stopped — read it first when picking a project back up. Pass include_completed: true to also see finished projects. Use list_tasks to see the actual tasks in a project.",
     inputSchema: {
       type: "object",
       properties: { include_completed: { type: "boolean" } },
@@ -139,7 +142,7 @@ export const TOOL_DEFS = [
   },
   {
     name: "list_tasks",
-    description: "List the tasks in a Kanryo project, optionally filtered by status. Use it to answer questions like 'what's on my review list', to check whether something is already tracked before adding a duplicate, and to get the task_id needed by set_task_status. PASS brief: true to skim — it returns each task's title, status and only the FIRST LINE of its notes, which is what you want when orienting yourself on a project or looking at more than one project; then fetch the single task you actually care about for its full notes. Kanryo's three states: review = the user wants to think it through, typically in a conversation with Claude, or hasn't committed; todo = decided, waiting to be done; done = finished. The status values are always review/todo/done.",
+    description: "List the tasks in a Kanryo project, optionally filtered by status. Use it to answer questions like 'what's on my review list', to check whether something is already tracked before adding a duplicate, and to get the task_id needed by set_task_status. PASS brief: true to skim — it returns each task's title, status and only the FIRST LINE of its notes, which is what you want when orienting yourself on a project or looking at more than one project; then fetch the single task you actually care about for its full notes. Kanryo's three states: review = the user wants to think it through, typically in a conversation with Claude, or hasn't committed; todo = decided, waiting to be done; done = finished. The status values are always review/todo/done. Each task carries waits_on (ids it waits on; plan those first) and, for done tasks, unchecked (1 = moved to done by Claude, not yet checked by the user). The reply also carries the project's last_session record.",
     inputSchema: {
       type: "object",
       properties: {
@@ -161,7 +164,7 @@ export const TOOL_DEFS = [
   },
   {
     name: "set_task_status",
-    description: "Move one or more Kanryo tasks between the three states. OFFER this (never do it silently) when: work just finished on something tracked (todo -> done); a 'to review' item (status value: review) was talked through and the user decided to go ahead (review -> todo) or is postponing it again; or the user says something is finished. Marking a task done also removes its Google Calendar event automatically. Get task_ids from list_tasks.",
+    description: "Move one or more Kanryo tasks between the three states. Do it without asking, then tell the user in one line what moved: when work just finished on something tracked (todo -> done); when a 'to review' item (status value: review) was talked through and the user decided to go ahead (review -> todo) or is postponing it again; or when the user says something is finished. A task moved to done here gets an 'unchecked' marker the user clears in the app after checking it. Marking a task done also removes its Google Calendar event automatically. Get task_ids from list_tasks.",
     inputSchema: {
       type: "object",
       properties: {
@@ -208,7 +211,7 @@ export const TOOL_DEFS = [
   },
   {
     name: "update_task",
-    description: "Edit an existing Kanryo task's text or scheduling — title, notes, priority, due date/time. Presence-based: only the fields you pass change, everything else is left alone. Use this to fix a wording, sharpen a vague task, or add notes from a conversation, instead of creating a near-duplicate. For moving between review/todo/done use set_task_status. Get task_id from list_tasks. Offer before calling.",
+    description: "Edit an existing Kanryo task's text or scheduling — title, notes, priority, due date/time. Presence-based: only the fields you pass change, everything else is left alone. Use this to fix a wording, sharpen a vague task, or add notes from a conversation, instead of creating a near-duplicate. waits_on replaces the list of tasks (same project) this one waits on; [] clears it. For moving between review/todo/done use set_task_status. Get task_id from list_tasks. Do it without asking, then tell the user in one line what changed.",
     inputSchema: {
       type: "object",
       properties: {
@@ -218,6 +221,7 @@ export const TOOL_DEFS = [
         priority: { type: "integer", minimum: 0, maximum: 3 },
         due_date: { type: ["string", "null"], description: "YYYY-MM-DD, or null to clear (which also removes the calendar event)" },
         due_time: { type: ["string", "null"], description: "HH:MM, or null to clear" },
+        waits_on: { type: "array", items: { type: "integer" }, description: "ids of existing tasks in the same project this task waits on (replaces the list, [] clears); it shows as waiting until they are done. Order work so these come first." },
       },
       required: ["task_id"],
     },
@@ -366,7 +370,11 @@ async function addTasksTo(c: Ctx, projectId: number, tasks: unknown): Promise<an
       priority: t?.priority, due_date: t?.due_date, due_time: t?.due_time, notes: t?.notes,
     });
     if (r.error) throw new ToolError(`task ${JSON.stringify(t?.title ?? null)}: ${r.error}`);
-    out.push(r.task);
+    if (t?.waits_on !== undefined) {
+      const w = await setWaits(c.env.DB, r.task.id, t.waits_on);
+      if (w.error) throw new ToolError(`task ${JSON.stringify(t.title)} was created as #${r.task.id}, but ${w.error}`);
+    }
+    out.push(t?.waits_on !== undefined ? { ...r.task, waits_on: [...new Set(t.waits_on as number[])] } : r.task);
   }
   return out;
 }
@@ -546,8 +554,10 @@ async function callTool(c: Ctx, name: string, args: any): Promise<unknown> {
          FROM projects p LEFT JOIN tasks t ON t.project_id = p.id
          ${includeCompleted ? "" : "WHERE p.completed_at IS NULL"}
          GROUP BY p.id ORDER BY p.name`,
-      ).all();
-      return { projects: await attachTags(c.env.DB, results) };
+      ).all<any>();
+      const sessions = await lastSessions(c.env.DB, results.map((p) => p.id));
+      const withSession = results.map((p) => ({ ...p, last_session: sessions.get(p.id) ?? null }));
+      return { projects: await attachTags(c.env.DB, withSession) };
     }
     case "set_project_completed": {
       const project = await requireProject(c, args.project_id);
@@ -596,15 +606,17 @@ async function callTool(c: Ctx, name: string, args: any): Promise<unknown> {
       if (status && !STATUS_VALUES.includes(status)) throw new ToolError("status must be review, todo or done");
       const { results } = status
         ? await c.env.DB.prepare(
-            `SELECT id, title, status, priority, due_date, due_time, parent_id, notes
+            `SELECT id, title, status, priority, due_date, due_time, parent_id, unchecked, notes
              FROM tasks WHERE project_id = ? AND status = ? ORDER BY position, id`,
           ).bind(project.id, status).all()
         : await c.env.DB.prepare(
-            `SELECT id, title, status, priority, due_date, due_time, parent_id, notes
+            `SELECT id, title, status, priority, due_date, due_time, parent_id, unchecked, notes
              FROM tasks WHERE project_id = ? ORDER BY status, position, id`,
           ).bind(project.id).all();
-      const tasks = args.brief === true ? results.map(toBriefTask) : results;
-      return { project: project.name, brief: args.brief === true, tasks };
+      const withWaits = await attachWaits(c.env.DB, results as any[]);
+      const tasks = args.brief === true ? withWaits.map(toBriefTask) : withWaits;
+      const lastSession = (await lastSessions(c.env.DB, [project.id])).get(project.id) ?? null;
+      return { project: project.name, last_session: lastSession, brief: args.brief === true, tasks };
     }
     case "get_task": {
       if (typeof args.task_id !== "number") throw new ToolError("task_id is required");
@@ -621,7 +633,8 @@ async function callTool(c: Ctx, name: string, args: any): Promise<unknown> {
       if (!wanted || !STATUS_VALUES.includes(wanted)) throw new ToolError("status must be review, todo or done");
       const updated: any[] = [];
       for (const id of ids) {
-        const r = await patchTask(c, id, { status: wanted as any });
+        // Claude moving a task to done leaves it for the user to check; any other move clears that.
+        const r = await patchTask(c, id, { status: wanted as any, unchecked: wanted === "done" ? 1 : 0 });
         if (r.error) throw new ToolError(`task ${id}: ${r.error}`);
         updated.push({ id: r.task.id, title: r.task.title, status: r.task.status });
       }
@@ -633,10 +646,17 @@ async function callTool(c: Ctx, name: string, args: any): Promise<unknown> {
       for (const f of ["title", "notes", "priority", "due_date", "due_time"]) {
         if (f in args) patch[f] = args[f];
       }
-      if (Object.keys(patch).length === 0) throw new ToolError("pass at least one field to change");
-      const r = await patchTask(c, args.task_id, patch);
+      if (Object.keys(patch).length === 0 && !("waits_on" in args)) throw new ToolError("pass at least one field to change");
+      if ("waits_on" in args) {
+        const w = await setWaits(c.env.DB, args.task_id, args.waits_on);
+        if (w.error) throw new ToolError(`task ${args.task_id}: ${w.error}`);
+      }
+      const r = Object.keys(patch).length > 0
+        ? await patchTask(c, args.task_id, patch)
+        : { task: await c.env.DB.prepare("SELECT * FROM tasks WHERE id = ?").bind(args.task_id).first<any>() };
       if (r.error) throw new ToolError(`task ${args.task_id}: ${r.error}`);
-      return { task: r.task };
+      const [withWaits] = await attachWaits(c.env.DB, [r.task]);
+      return { task: withWaits };
     }
     case "delete_tasks": {
       const ids = Array.isArray(args.task_ids) ? args.task_ids.filter((x: unknown) => typeof x === "number") : [];

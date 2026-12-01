@@ -233,6 +233,21 @@ tool list. Start a new one.
 
 ![Completed projects](docs/screenshots/completed-projects.png)
 
+### Pick up where the last session stopped (Claude Code, optional)
+
+A Claude Code `Stop` hook posts Claude's last message of each turn to the project
+whose **storage** link holds the session's folder. The project card shows it ("Claude
+stopped 14:20: ..."), `list_projects` and `list_tasks` return it, and the card's
+**Claude Code** button opens a new session in that folder with a prompt to read it.
+
+1. Give the project a storage link with its local folder (`C:\...`).
+2. Create `~/.claude/skills/kanryo/config.json`:
+   `{ "url": "https://YOUR-WORKER.workers.dev", "token": "<the token from your connector URL>" }`
+3. In `~/.claude/settings.json`, add to `hooks.Stop`:
+   `{ "hooks": [{ "type": "command", "command": "node \"/path/to/kanryo/scripts/kanryo-stop-hook.mjs\"", "timeout": 5 }] }`
+
+The hook makes no model call and stays silent if anything fails.
+
 ## Saved Reddit posts (optional)
 
 Claude can't open reddit.com links, so saving a post "for later" never helped much. Kanryo

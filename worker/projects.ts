@@ -4,6 +4,9 @@ import { queueOrphanFlush } from "./gcal";
 import { purgeProjectFiles, purgeTaskFiles } from "./attachments";
 import { toBriefTask } from "./tasks";
 import { selectIn } from "./sql";
+import { attachWaits } from "./waits";
+import { lastSessions } from "./sessions";
+import { storageFolder } from "../shared/sessionLogic";
 
 type HonoEnv = { Bindings: Env };
 
@@ -62,14 +65,29 @@ projectRoutes.get("/", async (c) => {
        COUNT(CASE WHEN t.status = 'review' AND t.parent_id IS NULL THEN 1 END) AS review_count,
        COUNT(CASE WHEN t.status = 'todo' AND t.parent_id IS NULL THEN 1 END) AS todo_count,
        COUNT(CASE WHEN t.status = 'done' AND t.parent_id IS NULL THEN 1 END) AS done_count,
+       COUNT(CASE WHEN t.status = 'done' AND t.unchecked = 1 THEN 1 END) AS unchecked_count,
        MIN(CASE WHEN t.status != 'done' THEN t.due_date END) AS next_due,
        COALESCE(MAX(t.updated_at), p.created_at) AS last_activity
      FROM projects p LEFT JOIN tasks t ON t.project_id = p.id
      WHERE p.completed_at IS ${completed ? "NOT NULL" : "NULL"}
      GROUP BY p.id
      ORDER BY ${completed ? "p.completed_at DESC" : "last_activity DESC"}`,
-  ).all();
-  return c.json(await attachTags(c.env.DB, results));
+  ).all<any>();
+  const ids = results.map((p) => p.id);
+  const sessions = await lastSessions(c.env.DB, ids);
+  // First storage link that is a local path -> the folder the "Open in Claude Code" button opens.
+  const { results: links } = await c.env.DB.prepare(
+    "SELECT project_id, url FROM project_links WHERE kind = 'storage' ORDER BY position, id",
+  ).all<{ project_id: number; url: string }>();
+  const folders = new Map<number, string>();
+  for (const l of links) {
+    const f = storageFolder(l.url);
+    if (f && !folders.has(l.project_id)) folders.set(l.project_id, f);
+  }
+  const withExtras = results.map((p) => ({
+    ...p, last_session: sessions.get(p.id) ?? null, folder: folders.get(p.id) ?? null,
+  }));
+  return c.json(await attachTags(c.env.DB, withExtras));
 });
 
 projectRoutes.post("/", async (c) => {
@@ -99,11 +117,12 @@ projectRoutes.get("/:id", async (c) => {
     `SELECT t.*, (SELECT COUNT(*) FROM task_attachments a WHERE a.task_id = t.id) AS attachment_count
      FROM tasks t WHERE t.project_id = ? ORDER BY t.status, t.position, t.id`,
   ).bind(id).all()).results;
-  const withLabels = await attachLabels(c.env.DB, tasks);
+  const withLabels = await attachWaits(c.env.DB, await attachLabels(c.env.DB, tasks));
+  const lastSession = (await lastSessions(c.env.DB, [id])).get(id) ?? null;
   // ?brief=1 swaps full notes for their first line — enough to orient, cheap enough to read
   // several projects. Default is unchanged so existing callers keep working.
   const brief = c.req.query("brief") === "1" || c.req.query("brief") === "true";
-  return c.json({ project, links, tasks: brief ? withLabels.map(toBriefTask) : withLabels });
+  return c.json({ project, links, last_session: lastSession, tasks: brief ? withLabels.map(toBriefTask) : withLabels });
 });
 
 const PROJECT_FIELDS = ["name", "description", "accent", "icon", "status"] as const;
