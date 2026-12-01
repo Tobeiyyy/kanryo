@@ -5,11 +5,11 @@ import {
 
 describe("storageFolder", () => {
   it("keeps a folder path as it is", () => {
-    expect(storageFolder("C:\\My Stuff\\TobesReviews")).toBe("C:\\My Stuff\\TobesReviews");
-    expect(storageFolder("C:/My Stuff/Claude Projects/Tradingexp/")).toBe("C:/My Stuff/Claude Projects/Tradingexp");
+    expect(storageFolder("C:\\Projects\\notes-app")).toBe("C:\\Projects\\notes-app");
+    expect(storageFolder("C:/Projects/Dev Work/recipe-app/")).toBe("C:/Projects/Dev Work/recipe-app");
   });
   it("uses the parent folder for a link to a file", () => {
-    expect(storageFolder("C:\\Users\\Tobey\\Vault\\Creative Outputs Map.md")).toBe("C:\\Users\\Tobey\\Vault");
+    expect(storageFolder("C:\\Users\\me\\Vault\\Reading Map.md")).toBe("C:\\Users\\me\\Vault");
   });
   it("null for anything that isn't a drive path", () => {
     expect(storageFolder("https://github.com/x/y")).toBeNull();
@@ -22,18 +22,18 @@ describe("storageFolder", () => {
 
 describe("matchProject", () => {
   const links = [
-    { project_id: 1, url: "C:\\My Stuff\\Claude Projects" },
-    { project_id: 23, url: "C:\\My Stuff\\Claude Projects\\Kanryo" },
+    { project_id: 1, url: "C:\\Projects\\Dev Work" },
+    { project_id: 23, url: "C:\\Projects\\Dev Work\\notes-app" },
     { project_id: 4, url: "https://example.com" },
   ];
   it("longest prefix wins, case and slashes ignored", () => {
-    expect(matchProject("c:/my stuff/claude projects/kanryo", links)).toBe(23);
+    expect(matchProject("c:/projects/dev work/notes-app", links)).toBe(23);
   });
   it("worktrees under the project folder match the project", () => {
-    expect(matchProject("C:\\My Stuff\\Claude Projects\\Kanryo\\.claude\\worktrees\\x", links)).toBe(23);
+    expect(matchProject("C:\\Projects\\Dev Work\\notes-app\\.claude\\worktrees\\x", links)).toBe(23);
   });
   it("a sibling with the same name prefix does not match", () => {
-    expect(matchProject("C:\\My Stuff\\Claude Projects\\Kanryo2", links)).toBe(1);
+    expect(matchProject("C:\\Projects\\Dev Work\\notes-app2", links)).toBe(1);
   });
   it("no match -> null", () => {
     expect(matchProject("D:\\elsewhere", links)).toBeNull();
@@ -70,8 +70,8 @@ describe("parseWaitsOn", () => {
 
 describe("claudeCodeUrl", () => {
   it("encodes folder and prompt with name and id filled in", () => {
-    const url = claudeCodeUrl("C:\\My Stuff\\Kanryo", "Kanryo", 23);
-    expect(url.startsWith("claude://code/new?folder=C%3A%5CMy%20Stuff%5CKanryo&q=")).toBe(true);
-    expect(decodeURIComponent(url.split("&q=")[1])).toMatch(/^Kanryo project Kanryo \(#23\): read the last-session record/);
+    const url = claudeCodeUrl("C:\\Projects\\Dev Work\\notes-app", "Notes app", 23);
+    expect(url.startsWith("claude://code/new?folder=C%3A%5CProjects%5CDev%20Work%5Cnotes-app&q=")).toBe(true);
+    expect(decodeURIComponent(url.split("&q=")[1])).toMatch(/^Kanryo project Notes app \(#23\): read the last-session record/);
   });
 });
