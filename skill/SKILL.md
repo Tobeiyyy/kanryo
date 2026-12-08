@@ -83,6 +83,11 @@ exist:
 
 - `set_task_status` - any move between review, todo and done. A move to done
   marks the task `unchecked` until the user clears it in the app
+- `check_tasks` - clears `unchecked` on done tasks, one `{ task_id, evidence }`
+  each. Only for tasks you verified just now (commit, file, live page, tool
+  state); leave the rest unchecked and name them. Report what you cleared
+  with its evidence. When the user says "check the unchecked tasks", find them
+  via `list_projects` (`unchecked_count`) and `list_tasks`
 - `update_task` - title, notes, priority, due date/time, `waits_on`
   (tasks in the same project this one waits on; `[]` clears)
 - `file_inbox_item` - moving an inbox item onto a project

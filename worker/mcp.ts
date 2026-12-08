@@ -164,7 +164,7 @@ export const TOOL_DEFS = [
   },
   {
     name: "set_task_status",
-    description: "Move one or more Kanryo tasks between the three states. Do it without asking, then tell the user in one line what moved: when work just finished on something tracked (todo -> done); when a 'to review' item (status value: review) was talked through and the user decided to go ahead (review -> todo) or is postponing it again; or when the user says something is finished. A task moved to done here gets an 'unchecked' marker the user clears in the app after checking it. Marking a task done also removes its Google Calendar event automatically. Get task_ids from list_tasks.",
+    description: "Move one or more Kanryo tasks between the three states. Do it without asking, then tell the user in one line what moved: when work just finished on something tracked (todo -> done); when a 'to review' item (status value: review) was talked through and the user decided to go ahead (review -> todo) or is postponing it again; or when the user says something is finished. A task moved to done here gets an 'unchecked' marker; the user clears it in the app, or you clear it with check_tasks after verifying the work. Marking a task done also removes its Google Calendar event automatically. Get task_ids from list_tasks.",
     inputSchema: {
       type: "object",
       properties: {
@@ -172,6 +172,27 @@ export const TOOL_DEFS = [
         status: { type: "string", enum: ["review", "todo", "done"] },
       },
       required: ["task_ids", "status"],
+    },
+  },
+  {
+    name: "check_tasks",
+    description: "Clear the 'unchecked' marker on done tasks after YOU verified each one is really finished. Find them via list_projects (unchecked_count) and list_tasks (status done, unchecked 1). Verify every task against real evidence before passing it: a commit or file in the repo, a live deploy or page, a board or tool state you read just now. Never pass a task you only assume is done or could not verify; leave it unchecked for the user and name it in your report. evidence is one short line saying what you saw. Tasks that are not done+unchecked are skipped, not errors. Do it without asking, then report cleared tasks with their evidence and the ones you left unchecked.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        checks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              task_id: { type: "integer" },
+              evidence: { type: "string", description: "what you checked and saw, e.g. 'commit abc1234 on main adds the export button'" },
+            },
+            required: ["task_id", "evidence"],
+          },
+        },
+      },
+      required: ["checks"],
     },
   },
   {
@@ -639,6 +660,25 @@ async function callTool(c: Ctx, name: string, args: any): Promise<unknown> {
         updated.push({ id: r.task.id, title: r.task.title, status: r.task.status });
       }
       return { updated_count: updated.length, tasks: updated };
+    }
+    case "check_tasks": {
+      const checks: unknown[] = Array.isArray(args.checks) ? args.checks : [];
+      if (checks.length === 0) throw new ToolError("checks must contain at least one { task_id, evidence }");
+      checks.forEach((ch: any, i) => {
+        if (typeof ch?.task_id !== "number") throw new ToolError(`check ${i}: task_id is required — nothing cleared`);
+        if (typeof ch.evidence !== "string" || !ch.evidence.trim()) throw new ToolError(`check ${i}: evidence is required — nothing cleared`);
+      });
+      const cleared: any[] = [];
+      const skipped: any[] = [];
+      for (const ch of checks as { task_id: number; evidence: string }[]) {
+        const row = await c.env.DB.prepare(
+          `UPDATE tasks SET unchecked = 0, updated_at = datetime('now')
+           WHERE id = ? AND status = 'done' AND unchecked = 1 RETURNING id, title`,
+        ).bind(ch.task_id).first<{ id: number; title: string }>();
+        if (row) cleared.push({ id: row.id, title: row.title, evidence: ch.evidence.trim() });
+        else skipped.push({ id: ch.task_id, reason: "not found, not done, or already checked" });
+      }
+      return { cleared, skipped };
     }
     case "update_task": {
       if (typeof args.task_id !== "number") throw new ToolError("task_id is required — get it from list_tasks");

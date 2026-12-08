@@ -21,7 +21,7 @@ describe("handleRpc", () => {
   it("tools/list returns the capture and lifecycle tools", async () => {
     const res: any = await handleRpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, call);
     expect(res.result.tools.map((t: any) => t.name).sort()).toEqual(
-      ["add_inbox_item", "add_links", "add_tasks", "create_project", "delete_tasks",
+      ["add_inbox_item", "add_links", "add_tasks", "check_tasks", "create_project", "delete_tasks",
        "file_inbox_item", "get_reddit_saved", "get_task", "import_reddit_saved", "list_inbox",
        "list_project_files", "list_projects", "list_reddit_saved", "list_task_attachments",
        "list_tasks", "set_project_completed", "set_project_tags", "set_task_status",
@@ -103,5 +103,58 @@ describe("handleRpc", () => {
   it("unknown method -> -32601", async () => {
     const res: any = await handleRpc({ jsonrpc: "2.0", id: 6, method: "resources/list" }, call);
     expect(res.error.code).toBe(-32601);
+  });
+});
+
+function fakeDb() {
+  const stmt: any = {
+    bind: vi.fn(() => stmt),
+    first: vi.fn(async () => null),
+    all: vi.fn(async () => ({ results: [] })),
+  };
+  const db: any = { prepare: vi.fn(() => stmt), batch: vi.fn(async () => []) };
+  return db;
+}
+
+const ENV = (db: any) => ({ DB: db, KANRYO_TOKEN: "tok", AUTH_SECRET: "s" }) as any;
+
+const callCheck = (args: unknown, env: any) =>
+  mcpRoutes.request("/tok", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "check_tasks", arguments: args },
+    }),
+  }, env);
+
+describe("check_tasks handler", () => {
+  it("clears a done+unchecked task and echoes the evidence", async () => {
+    const db = fakeDb();
+    db.prepare().first.mockResolvedValueOnce({ id: 7, title: "Ship it" });
+    const res = await callCheck({ checks: [{ task_id: 7, evidence: "commit abc123 on master" }] }, ENV(db));
+    const body = (await res.json()) as any;
+    expect(body.result.isError).toBeUndefined();
+    expect(JSON.parse(body.result.content[0].text)).toEqual({
+      cleared: [{ id: 7, title: "Ship it", evidence: "commit abc123 on master" }], skipped: [] });
+    const sql = db.prepare.mock.calls.map((c: any[]) => c[0]).find((s: string) => s?.includes("unchecked = 0"));
+    expect(sql).toMatch(/status = 'done' AND unchecked = 1/);
+  });
+
+  it("skips a task that is not done+unchecked instead of failing", async () => {
+    const db = fakeDb();
+    const res = await callCheck({ checks: [{ task_id: 9, evidence: "file exists" }] }, ENV(db));
+    const body = (await res.json()) as any;
+    expect(JSON.parse(body.result.content[0].text)).toEqual({
+      cleared: [], skipped: [{ id: 9, reason: "not found, not done, or already checked" }] });
+  });
+
+  it("rejects a check without evidence and writes nothing", async () => {
+    const db = fakeDb();
+    const res = await callCheck({ checks: [{ task_id: 7, evidence: "  " }] }, ENV(db));
+    const body = (await res.json()) as any;
+    expect(body.result.isError).toBe(true);
+    expect(body.result.content[0].text).toMatch(/check 0: evidence/);
+    expect(db.prepare).not.toHaveBeenCalledWith(expect.stringContaining("unchecked = 0"));
   });
 });
