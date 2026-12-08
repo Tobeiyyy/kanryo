@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  claudeCodeUrl, cutMessage, matchProject, parseWaitsOn, storageFolder,
+  claudeChatUrl, claudeCodeUrl, cutMessage, matchProject, parseWaitsOn, storageFolder,
 } from "../shared/sessionLogic";
 
 describe("storageFolder", () => {
@@ -68,10 +68,29 @@ describe("parseWaitsOn", () => {
   });
 });
 
+describe("claudeChatUrl", () => {
+  it("opens a Desktop chat prefilled with the plan prompt", () => {
+    const url = claudeChatUrl("Garden plan", 28);
+    expect(url.startsWith("claude://claude.ai/new?q=")).toBe(true);
+    const q = decodeURIComponent(url.slice("claude://claude.ai/new?q=".length));
+    expect(q).toMatch(/^Kanryo project Garden plan \(#28\): pull the board and make one plan/);
+  });
+  it("leaves out the Claude Code parts a chat cannot do", () => {
+    const q = decodeURIComponent(claudeChatUrl("Reading list", 15).split("?q=")[1]);
+    expect(q).not.toMatch(/git status|last-session/);
+  });
+  it("encodes names with &, # and accents so the link stays one parameter", () => {
+    const url = claudeChatUrl("Café & #1", 36);
+    expect(url.split("?q=")[1]).not.toMatch(/[&# ]/);
+    expect(decodeURIComponent(url.split("?q=")[1])).toContain("Café & #1 (#36)");
+  });
+});
+
 describe("claudeCodeUrl", () => {
   it("encodes folder and prompt with name and id filled in", () => {
     const url = claudeCodeUrl("C:\\Projects\\Dev Work\\notes-app", "Notes app", 23);
     expect(url.startsWith("claude://code/new?folder=C%3A%5CProjects%5CDev%20Work%5Cnotes-app&q=")).toBe(true);
     expect(decodeURIComponent(url.split("&q=")[1])).toMatch(/^Kanryo project Notes app \(#23\): read the last-session record/);
+    expect(decodeURIComponent(url.split("&q=")[1])).toMatch(/unchecked done tasks.*check_tasks/);
   });
 });

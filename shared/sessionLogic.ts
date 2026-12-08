@@ -40,13 +40,20 @@ export function cutMessage(msg: string, max = SESSION_MESSAGE_MAX): string {
   return t.length <= max ? t : t.slice(0, max - 1).trimEnd() + "…";
 }
 
+const PLAN_PROMPT = "make one plan for all open tasks, todo and review, in the order that makes sense and respecting what waits on what. Todo tasks get built. Review tasks get discussed with me one at a time. A discussion can end in one or more todo tasks, a task with subtasks, several smaller review tasks, parked or dropped; update the board to match what I decide. Don't build anything from a review task before I decide. Show the plan, wait for my ok, then start at the top.";
+
 /** The prompt the "Open in Claude Code" button pre-fills. */
 export function sessionPrompt(name: string, id: number): string {
-  return `Kanryo project ${name} (#${id}): read the last-session record and tell me in 3 lines where the last session stopped, including uncommitted work from git status. Then pull the board and make one plan for all open tasks, todo and review, in the order that makes sense and respecting what waits on what. Todo tasks get built. Review tasks get discussed with me one at a time. A discussion can end in one or more todo tasks, a task with subtasks, several smaller review tasks, parked or dropped; update the board to match what I decide. Don't build anything from a review task before I decide. Show the plan, wait for my ok, then start at the top.`;
+  return `Kanryo project ${name} (#${id}): read the last-session record and tell me in 3 lines where the last session stopped, including uncommitted work from git status. Then check the project's unchecked done tasks: verify each against the repo or the live app, clear the ones that hold with check_tasks, and name the ones you could not verify. Then pull the board and ${PLAN_PROMPT}`;
 }
 
 export function claudeCodeUrl(folder: string, name: string, id: number): string {
   return `claude://code/new?folder=${encodeURIComponent(folder)}&q=${encodeURIComponent(sessionPrompt(name, id))}`;
+}
+
+/** Projects without a local folder open a Desktop chat instead (documented claude://claude.ai/new?q=). */
+export function claudeChatUrl(name: string, id: number): string {
+  return `claude://claude.ai/new?q=${encodeURIComponent(`Kanryo project ${name} (#${id}): pull the board and ${PLAN_PROMPT}`)}`;
 }
 
 /** Validates a waits_on argument: an array of task ids, none equal to the task itself. */

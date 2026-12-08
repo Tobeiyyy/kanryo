@@ -1,22 +1,22 @@
 import type { LastSession } from "../../shared/types";
-import { claudeCodeUrl } from "../../shared/sessionLogic";
+import { claudeChatUrl, claudeCodeUrl } from "../../shared/sessionLogic";
 
-/** "Open in Claude Code": desktop only (CSS hides it on touch). A <button>, not a link, because
-    the dashboard card is itself a link and links can't nest. */
+/** "Open in Claude Code", or a Claude chat when the project has no local folder: desktop only
+    (CSS hides it on touch). A <button>, not a link, because the dashboard card is itself a link
+    and links can't nest. */
 export function ClaudeCodeButton({ name, id, folder }: { name: string; id: number; folder: string | null }) {
   return (
     <button
       type="button"
       className="btn cc-btn"
-      disabled={!folder}
-      title={folder ? `Open a Claude Code session in ${folder}` : "Add a storage link with the project's local folder (C:\\…) to enable this"}
+      title={folder ? `Open a Claude Code session in ${folder}` : "Open a Claude chat about this project (no local folder, so no Claude Code)"}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (folder) window.location.href = claudeCodeUrl(folder, name, id);
+        window.location.href = folder ? claudeCodeUrl(folder, name, id) : claudeChatUrl(name, id);
       }}
     >
-      ▶ Claude Code
+      {folder ? "▶ Claude Code" : "▶ Claude chat"}
     </button>
   );
 }
