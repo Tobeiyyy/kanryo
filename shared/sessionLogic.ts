@@ -44,7 +44,7 @@ const PLAN_PROMPT = "make one plan for all open tasks, todo and review, in the o
 
 /** The prompt the "Open in Claude Code" button pre-fills. */
 export function sessionPrompt(name: string, id: number): string {
-  return `Kanryo project ${name} (#${id}): read the last-session record and tell me in 3 lines where the last session stopped, including uncommitted work from git status. Then check the project's unchecked done tasks: verify each against the repo or the live app, clear the ones that hold with check_tasks, and name the ones you could not verify. Then pull the board and ${PLAN_PROMPT}`;
+  return `Kanryo project ${name} (#${id}): read the last-session record and tell me in 3 lines where the last session stopped, including uncommitted work from git status. If that last message doesn't say where things stand, read the end of that session's transcript (<session_id>.jsonl under ~/.claude/projects; skip this if the file is gone). Then check the project's unchecked done tasks: verify each against the repo or the live app, clear the ones that hold with check_tasks, and name the ones you could not verify. Then pull the board and ${PLAN_PROMPT}`;
 }
 
 export function claudeCodeUrl(folder: string, name: string, id: number): string {

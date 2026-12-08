@@ -142,7 +142,7 @@ export const TOOL_DEFS = [
   },
   {
     name: "list_tasks",
-    description: "List the tasks in a Kanryo project, optionally filtered by status. Use it to answer questions like 'what's on my review list', to check whether something is already tracked before adding a duplicate, and to get the task_id needed by set_task_status. PASS brief: true to skim — it returns each task's title, status and only the FIRST LINE of its notes, which is what you want when orienting yourself on a project or looking at more than one project; then fetch the single task you actually care about for its full notes. Kanryo's three states: review = the user wants to think it through, typically in a conversation with Claude, or hasn't committed; todo = decided, waiting to be done; done = finished. The status values are always review/todo/done. Each task carries waits_on (ids it waits on; plan those first) and, for done tasks, unchecked (1 = moved to done by Claude, not yet checked by the user). The reply also carries the project's last_session record.",
+    description: "List the tasks in a Kanryo project, optionally filtered by status. Use it to answer questions like 'what's on my review list', to check whether something is already tracked before adding a duplicate, and to get the task_id needed by set_task_status. PASS brief: true to skim — it returns each task's title, status and only the FIRST LINE of its notes, which is what you want when orienting yourself on a project or looking at more than one project; then fetch the single task you actually care about for its full notes. Kanryo's three states: review = the user wants to think it through, typically in a conversation with Claude, or hasn't committed; todo = decided, waiting to be done; done = finished. The status values are always review/todo/done. Each task carries waits_on (ids it waits on; plan those first) and, for done tasks, unchecked (1 = moved to done by Claude, not yet checked by the user). The reply also carries the project's last_session record with Claude's full last message (list_projects cuts it to 500 chars).",
     inputSchema: {
       type: "object",
       properties: {
@@ -636,7 +636,7 @@ async function callTool(c: Ctx, name: string, args: any): Promise<unknown> {
           ).bind(project.id).all();
       const withWaits = await attachWaits(c.env.DB, results as any[]);
       const tasks = args.brief === true ? withWaits.map(toBriefTask) : withWaits;
-      const lastSession = (await lastSessions(c.env.DB, [project.id])).get(project.id) ?? null;
+      const lastSession = (await lastSessions(c.env.DB, [project.id], true)).get(project.id) ?? null;
       return { project: project.name, last_session: lastSession, brief: args.brief === true, tasks };
     }
     case "get_task": {

@@ -92,5 +92,6 @@ describe("claudeCodeUrl", () => {
     expect(url.startsWith("claude://code/new?folder=C%3A%5CProjects%5CDev%20Work%5Cnotes-app&q=")).toBe(true);
     expect(decodeURIComponent(url.split("&q=")[1])).toMatch(/^Kanryo project Notes app \(#23\): read the last-session record/);
     expect(decodeURIComponent(url.split("&q=")[1])).toMatch(/unchecked done tasks.*check_tasks/);
+    expect(decodeURIComponent(url.split("&q=")[1])).toMatch(/session's transcript.*skip this if the file is gone/);
   });
 });

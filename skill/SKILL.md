@@ -70,7 +70,7 @@ Hold the resolved project for the rest of the session.
 **Pull the board before the first answer** when the opening message already
 makes clear which project is in play: call `list_tasks` with `brief: true`
 BEFORE answering, so the first answer builds on existing tasks and decisions.
-Its reply carries `last_session` (Claude's last message from the most recent
+Its reply carries `last_session` (Claude's full last message from the most recent
 Claude Code session in the project's folder, and when it stopped): read it first.
 Each task carries `waits_on` (ids it waits on); plan those first.
 Orient from titles and each note's first line; fetch a full note with

@@ -25,18 +25,22 @@ sessionRoutes.post("/", async (c) => {
     `INSERT INTO project_sessions (project_id, message, stopped_at, session_id, cwd)
      VALUES (?1, ?2, datetime('now'), ?3, ?4)
      ON CONFLICT(project_id) DO UPDATE SET message = ?2, stopped_at = datetime('now'), session_id = ?3, cwd = ?4`,
-  ).bind(projectId, cutMessage(body.message), typeof body.session_id === "string" ? body.session_id : null, body.cwd).run();
+  ).bind(projectId, body.message.trim(), typeof body.session_id === "string" ? body.session_id : null, body.cwd).run();
   return c.json({ matched: true, project_id: projectId });
 });
 
-/** project_id -> its last-session record, for the given projects. */
-export async function lastSessions(db: D1Database, projectIds: number[]): Promise<Map<number, LastSession>> {
+/** project_id -> its last-session record, for the given projects. The message is stored whole;
+    it is cut to SESSION_MESSAGE_MAX unless full (overview and cards stay short, one project's
+    list_tasks gets all of it). */
+export async function lastSessions(db: D1Database, projectIds: number[], full = false): Promise<Map<number, LastSession>> {
   const out = new Map<number, LastSession>();
   if (projectIds.length === 0) return out;
   const { results } = await db.prepare(
     "SELECT project_id, message, stopped_at, session_id, cwd FROM project_sessions",
   ).all<LastSession & { project_id: number }>();
   const wanted = new Set(projectIds);
-  for (const { project_id, ...rest } of results) if (wanted.has(project_id)) out.set(project_id, rest);
+  for (const { project_id, ...rest } of results) {
+    if (wanted.has(project_id)) out.set(project_id, full ? rest : { ...rest, message: cutMessage(rest.message) });
+  }
   return out;
 }
