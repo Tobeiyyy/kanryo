@@ -72,6 +72,11 @@ React 18, Vite, TypeScript, Hono on Cloudflare Workers, D1, R2, plain CSS with
 design tokens. TanStack Query is the only real frontend dependency. At one person's
 volume everything fits in the free tier.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/how-kanryo-works-dark.svg">
+  <img alt="How Kanryo works: you and Claude both reach the same Cloudflare Worker, which stores tasks in D1 and files in R2, turns documents into text with Workers AI, and can send due dates to Google Calendar" src="docs/diagrams/how-kanryo-works-light.svg">
+</picture>
+
 ## Install
 
 About 10 minutes. Everything runs in your own Cloudflare account on the free tier.
